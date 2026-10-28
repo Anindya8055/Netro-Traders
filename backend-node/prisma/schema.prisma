@@ -1,0 +1,506 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "mysql"
+  url      = env("DATABASE_URL")
+}
+
+enum Role {
+  ADMIN
+  MANAGER
+}
+
+model User {
+  id           Int       @id @default(autoincrement())
+  fullName     String    @map("full_name") @db.VarChar(120)
+  email        String    @unique @db.VarChar(255)
+  passwordHash String    @map("password_hash") @db.VarChar(255)
+  role         Role      @default(MANAGER)
+  isActive     Boolean   @default(true) @map("is_active")
+  lastLoginAt  DateTime? @map("last_login_at")
+  createdAt    DateTime  @default(now()) @map("created_at")
+  updatedAt    DateTime  @default(now()) @updatedAt @map("updated_at")
+
+  activityLogs         ActivityLog[]
+  inventoryLogs        InventoryLog[]
+  stockAdjustments     StockAdjustment[]
+  purchases            Purchase[]
+  sales                Sale[]
+  saleReturns          SaleReturn[]
+  expenses             Expense[]
+  investments          Investment[]
+  investmentRepayments InvestmentRepayment[]
+  pettyCashTopUps      PettyCashTopUp[]
+
+  @@map("users")
+}
+
+model Category {
+  id          Int      @id @default(autoincrement())
+  name        String   @unique @db.VarChar(100)
+  description String?  @db.VarChar(255)
+  isDefault   Boolean  @default(false) @map("is_default")
+  createdAt   DateTime @default(now()) @map("created_at")
+  updatedAt   DateTime @default(now()) @updatedAt @map("updated_at")
+
+  products Product[]
+
+  @@map("categories")
+}
+
+model Unit {
+  id           Int      @id @default(autoincrement())
+  name         String   @unique @db.VarChar(50)
+  abbreviation String   @unique @db.VarChar(10)
+  createdAt    DateTime @default(now()) @map("created_at")
+  updatedAt    DateTime @default(now()) @updatedAt @map("updated_at")
+
+  products Product[]
+
+  @@map("units")
+}
+
+model Supplier {
+  id          Int      @id @default(autoincrement())
+  name        String   @db.VarChar(150)
+  mobile      String   @db.VarChar(30)
+  email       String?  @db.VarChar(255)
+  address     String?  @db.VarChar(255)
+  previousDue Decimal  @default(0) @map("previous_due") @db.Decimal(12, 2)
+  isActive    Boolean  @default(true) @map("is_active")
+  createdAt   DateTime @default(now()) @map("created_at")
+  updatedAt   DateTime @default(now()) @updatedAt @map("updated_at")
+
+  products  Product[]
+  purchases Purchase[]
+
+  @@map("suppliers")
+}
+
+model Customer {
+  id          Int      @id @default(autoincrement())
+  name        String   @db.VarChar(150)
+  mobile      String   @db.VarChar(30)
+  previousDue Decimal  @default(0) @map("previous_due") @db.Decimal(12, 2)
+  isActive    Boolean  @default(true) @map("is_active")
+  createdAt   DateTime @default(now()) @map("created_at")
+  updatedAt   DateTime @default(now()) @updatedAt @map("updated_at")
+
+  sales       Sale[]
+  saleReturns SaleReturn[]
+
+  @@map("customers")
+}
+
+model Product {
+  id                Int      @id @default(autoincrement())
+  sku               String   @unique @db.VarChar(30)
+  name              String   @db.VarChar(150)
+  categoryId        Int      @map("category_id")
+  unitId            Int      @map("unit_id")
+  purchasePrice     Decimal  @default(0) @map("purchase_price") @db.Decimal(12, 2)
+  sellingPrice      Decimal  @default(0) @map("selling_price") @db.Decimal(12, 2)
+  currentStock      Decimal  @default(0) @map("current_stock") @db.Decimal(14, 3)
+  reservedStock     Decimal  @default(0) @map("reserved_stock") @db.Decimal(14, 3)
+  minimumStock      Decimal  @default(0) @map("minimum_stock") @db.Decimal(14, 3)
+  supplierId        Int?     @map("supplier_id")
+  warehouseLocation String?  @map("warehouse_location") @db.VarChar(150)
+  description       String?  @db.Text
+  isActive          Boolean  @default(true) @map("is_active")
+  createdAt         DateTime @default(now()) @map("created_at")
+  updatedAt         DateTime @default(now()) @updatedAt @map("updated_at")
+
+  category         Category          @relation(fields: [categoryId], references: [id])
+  unit             Unit              @relation(fields: [unitId], references: [id])
+  supplier         Supplier?         @relation(fields: [supplierId], references: [id])
+  saleItems        SaleItem[]
+  saleReturnItems  SaleReturnItem[]
+  purchaseItems    PurchaseItem[]
+  inventoryLogs    InventoryLog[]
+  stockAdjustments StockAdjustment[]
+
+  @@index([name])
+  @@index([isActive])
+  @@map("products")
+}
+
+enum PurchaseStatus {
+  COMPLETED
+  CANCELLED
+}
+
+enum PaymentMethod {
+  CASH
+  CARD
+  MOBILE_BANKING
+  BANK_TRANSFER
+  CHEQUE
+}
+
+model Purchase {
+  id            Int            @id @default(autoincrement())
+  invoiceNo     String         @unique @map("invoice_no") @db.VarChar(30)
+  supplierId    Int            @map("supplier_id")
+  createdById   Int            @map("created_by_id")
+  status        PurchaseStatus @default(COMPLETED)
+  paymentMethod PaymentMethod  @default(CASH) @map("payment_method")
+  subtotal      Decimal        @default(0) @db.Decimal(12, 2)
+  discountTotal Decimal        @default(0) @map("discount_total") @db.Decimal(12, 2)
+  vatTotal      Decimal        @default(0) @map("vat_total") @db.Decimal(12, 2)
+  previousDue   Decimal        @default(0) @map("previous_due") @db.Decimal(12, 2)
+  itemsTotal    Decimal        @default(0) @map("items_total") @db.Decimal(12, 2)
+  grandTotal    Decimal        @default(0) @map("grand_total") @db.Decimal(12, 2)
+  amountPaid    Decimal        @default(0) @map("amount_paid") @db.Decimal(12, 2)
+  amountDue     Decimal        @default(0) @map("amount_due") @db.Decimal(12, 2)
+  notes         String?        @db.VarChar(255)
+  createdAt     DateTime       @default(now()) @map("created_at")
+  updatedAt     DateTime       @default(now()) @updatedAt @map("updated_at")
+
+  supplier  Supplier       @relation(fields: [supplierId], references: [id])
+  createdBy User           @relation(fields: [createdById], references: [id])
+  items     PurchaseItem[]
+
+  // Nearly every report/dashboard query filters on exactly this pair — status
+  // plus a date range. Without it, every one of those was a full table scan.
+  @@index([status, createdAt])
+  @@map("purchases")
+}
+
+model PurchaseItem {
+  id         Int     @id @default(autoincrement())
+  purchaseId Int     @map("purchase_id")
+  productId  Int     @map("product_id")
+  quantity   Decimal @db.Decimal(14, 3)
+  unitPrice  Decimal @map("unit_price") @db.Decimal(12, 2)
+  discount   Decimal @default(0) @db.Decimal(12, 2)
+  vat        Decimal @default(0) @db.Decimal(12, 2)
+  total      Decimal @default(0) @db.Decimal(12, 2)
+
+  purchase Purchase @relation(fields: [purchaseId], references: [id], onDelete: Cascade)
+  product  Product  @relation(fields: [productId], references: [id])
+
+  @@map("purchase_items")
+}
+
+enum SaleStatus {
+  COMPLETED
+  CANCELLED
+  RETURNED
+}
+
+model Sale {
+  id            Int           @id @default(autoincrement())
+  invoiceNo     String        @unique @map("invoice_no") @db.VarChar(30)
+  customerId    Int?          @map("customer_id")
+  createdById   Int           @map("created_by_id")
+  status        SaleStatus    @default(COMPLETED)
+  paymentMethod PaymentMethod @default(CASH) @map("payment_method")
+  subtotal      Decimal       @default(0) @db.Decimal(12, 2)
+  discountTotal Decimal       @default(0) @map("discount_total") @db.Decimal(12, 2)
+  vatTotal      Decimal       @default(0) @map("vat_total") @db.Decimal(12, 2)
+  previousDue   Decimal       @default(0) @map("previous_due") @db.Decimal(12, 2)
+  itemsTotal    Decimal       @default(0) @map("items_total") @db.Decimal(12, 2)
+  grandTotal    Decimal       @default(0) @map("grand_total") @db.Decimal(12, 2)
+  amountPaid    Decimal       @default(0) @map("amount_paid") @db.Decimal(12, 2)
+  amountDue     Decimal       @default(0) @map("amount_due") @db.Decimal(12, 2)
+  notes         String?       @db.VarChar(255)
+  createdAt     DateTime      @default(now()) @map("created_at")
+  updatedAt     DateTime      @default(now()) @updatedAt @map("updated_at")
+
+  customer  Customer?    @relation(fields: [customerId], references: [id])
+  createdBy User         @relation(fields: [createdById], references: [id])
+  items     SaleItem[]
+  returns   SaleReturn[]
+
+  // Same rationale as Purchase.@@index([status, createdAt]) — this is the
+  // filter shape of nearly every query in reports.ts and dashboard.ts.
+  @@index([status, createdAt])
+  @@map("sales")
+}
+
+model SaleItem {
+  id        Int     @id @default(autoincrement())
+  saleId    Int     @map("sale_id")
+  productId Int     @map("product_id")
+  quantity  Decimal @db.Decimal(14, 3)
+  unitPrice Decimal @map("unit_price") @db.Decimal(12, 2)
+  /// Cost of the goods at the moment of sale. Snapshotted here rather than read
+  /// from Product.purchasePrice at report time, so that re-pricing a product
+  /// later never rewrites the profit already booked on past invoices.
+  unitCost  Decimal @default(0) @map("unit_cost") @db.Decimal(12, 2)
+  discount  Decimal @default(0) @db.Decimal(12, 2)
+  vat       Decimal @default(0) @db.Decimal(12, 2)
+  total     Decimal @default(0) @db.Decimal(12, 2)
+
+  sale        Sale             @relation(fields: [saleId], references: [id], onDelete: Cascade)
+  product     Product          @relation(fields: [productId], references: [id])
+  returnItems SaleReturnItem[]
+
+  @@map("sale_items")
+}
+
+/// Goods handed back by a customer. Distinct from cancelling a sale: a cancel
+/// says the sale never happened, a return says the goods came back and money
+/// went out. Partial returns are supported, so a sale may have several.
+model SaleReturn {
+  id           Int           @id @default(autoincrement())
+  returnNo     String        @unique @map("return_no") @db.VarChar(30)
+  saleId       Int           @map("sale_id")
+  customerId   Int?          @map("customer_id")
+  createdById  Int           @map("created_by_id")
+  refundMethod PaymentMethod @default(CASH) @map("refund_method")
+  /// Value of the goods coming back, at the prices they were sold for.
+  goodsValue   Decimal       @default(0) @map("goods_value") @db.Decimal(12, 2)
+  /// Cash actually handed back to the customer.
+  refundAmount Decimal       @default(0) @map("refund_amount") @db.Decimal(12, 2)
+  /// Portion settled by reducing what the customer still owes, instead of cash.
+  creditAmount Decimal       @default(0) @map("credit_amount") @db.Decimal(12, 2)
+  notes        String?       @db.VarChar(255)
+  createdAt    DateTime      @default(now()) @map("created_at")
+  updatedAt    DateTime      @default(now()) @updatedAt @map("updated_at")
+
+  sale      Sale             @relation(fields: [saleId], references: [id])
+  customer  Customer?        @relation(fields: [customerId], references: [id])
+  createdBy User             @relation(fields: [createdById], references: [id])
+  items     SaleReturnItem[]
+
+  @@index([saleId])
+  @@index([createdAt])
+  @@map("sale_returns")
+}
+
+model SaleReturnItem {
+  id           Int     @id @default(autoincrement())
+  saleReturnId Int     @map("sale_return_id")
+  /// Points at the exact invoice line, so the returned quantity can be capped
+  /// at what was sold and the original cost snapshot can be inherited.
+  saleItemId   Int     @map("sale_item_id")
+  productId    Int     @map("product_id")
+  quantity     Decimal @db.Decimal(14, 3)
+  unitPrice    Decimal @map("unit_price") @db.Decimal(12, 2)
+  /// Carried over from the sale line, so reversing COGS uses the cost the goods
+  /// were actually sold at rather than today's purchase price.
+  unitCost     Decimal @default(0) @map("unit_cost") @db.Decimal(12, 2)
+  total        Decimal @default(0) @db.Decimal(12, 2)
+
+  saleReturn SaleReturn @relation(fields: [saleReturnId], references: [id], onDelete: Cascade)
+  saleItem   SaleItem   @relation(fields: [saleItemId], references: [id])
+  product    Product    @relation(fields: [productId], references: [id])
+
+  @@index([saleReturnId])
+  @@map("sale_return_items")
+}
+
+enum MovementType {
+  PURCHASE
+  SALE
+  RETURN
+  ADJUSTMENT
+  DAMAGE
+  OPENING
+}
+
+model InventoryLog {
+  id             Int          @id @default(autoincrement())
+  productId      Int          @map("product_id")
+  movementType   MovementType @map("movement_type")
+  quantityChange Decimal      @map("quantity_change") @db.Decimal(14, 3)
+  stockAfter     Decimal      @map("stock_after") @db.Decimal(14, 3)
+  referenceType  String?      @map("reference_type") @db.VarChar(30)
+  referenceId    Int?         @map("reference_id")
+  note           String?      @db.VarChar(255)
+  createdById    Int          @map("created_by_id")
+  createdAt      DateTime     @default(now()) @map("created_at")
+
+  product   Product @relation(fields: [productId], references: [id])
+  createdBy User    @relation(fields: [createdById], references: [id])
+
+  @@index([productId, createdAt])
+  @@map("inventory_logs")
+}
+
+enum AdjustmentReason {
+  DAMAGE
+  MISSING
+  CORRECTION
+  MANUAL
+}
+
+model StockAdjustment {
+  id             Int              @id @default(autoincrement())
+  productId      Int              @map("product_id")
+  quantityChange Decimal          @map("quantity_change") @db.Decimal(14, 3)
+  reason         AdjustmentReason
+  note           String?          @db.VarChar(255)
+  createdById    Int              @map("created_by_id")
+  createdAt      DateTime         @default(now()) @map("created_at")
+  updatedAt      DateTime         @default(now()) @updatedAt @map("updated_at")
+
+  product   Product @relation(fields: [productId], references: [id])
+  createdBy User    @relation(fields: [createdById], references: [id])
+
+  @@map("stock_adjustments")
+}
+
+model ActivityLog {
+  id         Int      @id @default(autoincrement())
+  userId     Int?     @map("user_id")
+  action     String   @db.VarChar(100)
+  entityType String?  @map("entity_type") @db.VarChar(50)
+  entityId   Int?     @map("entity_id")
+  details    String?  @db.VarChar(500)
+  ipAddress  String?  @map("ip_address") @db.VarChar(45)
+  createdAt  DateTime @default(now()) @map("created_at")
+
+  user User? @relation(fields: [userId], references: [id])
+
+  @@index([userId, createdAt])
+  @@map("activity_logs")
+}
+
+model Settings {
+  id            Int      @id @default(autoincrement())
+  shopName      String   @default("My Shop") @map("shop_name") @db.VarChar(150)
+  logoUrl       String?  @map("logo_url") @db.VarChar(255)
+  address       String?  @db.VarChar(255)
+  phone         String?  @db.VarChar(30)
+  email         String?  @db.VarChar(255)
+  taxRate       Decimal  @default(0) @map("tax_rate") @db.Decimal(5, 2)
+  currency      String   @default("BDT") @db.VarChar(10)
+  invoiceFooter String?  @map("invoice_footer") @db.VarChar(500)
+  createdAt     DateTime @default(now()) @map("created_at")
+  updatedAt     DateTime @default(now()) @updatedAt @map("updated_at")
+
+  @@map("settings")
+}
+
+model Expense {
+  id            Int           @id @default(autoincrement())
+  periodType    String        @default("daily") @map("period_type") @db.VarChar(10)
+  category      String        @db.VarChar(100)
+  amount        Decimal       @db.Decimal(12, 2)
+  /// Defaults to CASH: day-to-day shop expenses (tea, transport, small
+  /// repairs) are overwhelmingly paid in cash in practice, and this is what
+  /// makes the till-level "Cash in Hand" figure able to net expenses out at
+  /// all — without a method per expense there would be no way to tell a cash
+  /// expense from a bank-transfer one.
+  paymentMethod PaymentMethod @default(CASH) @map("payment_method")
+  /// True when this expense was paid out of the petty-cash fund (an advance
+  /// already handed to staff — see PettyCashTopUp) rather than straight from
+  /// the till. It still counts toward total expenses for P&L, but must NOT
+  /// reduce Cash in Hand again: that cash already left when the fund was
+  /// topped up.
+  fundedByPettyCash Boolean  @default(false) @map("funded_by_petty_cash")
+  expenseDate   DateTime      @map("expense_date") @db.Date
+  notes         String?       @db.VarChar(255)
+  createdById   Int           @map("created_by_id")
+  createdAt     DateTime      @default(now()) @map("created_at")
+  updatedAt     DateTime      @default(now()) @updatedAt @map("updated_at")
+
+  createdBy User @relation(fields: [createdById], references: [id])
+
+  @@index([expenseDate])
+  @@map("expenses")
+}
+
+/// A deposit into the petty-cash fund — cash handed to staff as a standing
+/// advance (e.g. a week's snack money for the peon) before any of it has
+/// been spent. This is what actually leaves Cash in Hand; the individual
+/// purchases it's later spent on are recorded as ordinary Expense rows with
+/// `fundedByPettyCash: true`, which draw down this fund instead of the till.
+/// `balance = SUM(PettyCashTopUp.amount) - SUM(Expense.amount WHERE
+/// fundedByPettyCash)`, computed live rather than stored, so it can never
+/// drift out of sync with the expenses actually logged against it.
+model PettyCashTopUp {
+  id          Int      @id @default(autoincrement())
+  amount      Decimal  @db.Decimal(12, 2)
+  date        DateTime @db.Date
+  note        String?  @db.VarChar(255)
+  createdById Int      @map("created_by_id")
+  createdAt   DateTime @default(now()) @map("created_at")
+
+  createdBy User @relation(fields: [createdById], references: [id])
+
+  @@index([date])
+  @@map("petty_cash_topups")
+}
+
+enum InvestmentType {
+  INVESTOR
+  BANK_LOAN
+  OTHERS
+}
+
+model Investment {
+  id             Int            @id @default(autoincrement())
+  type           InvestmentType
+  sourceName     String         @map("source_name") @db.VarChar(150)
+  /// Only set for type INVESTOR — links every contribution and withdrawal
+  /// from the same person (matched by phone number) to one running account,
+  /// instead of each investment standing alone with no memory of prior ones.
+  investorId     Int?           @map("investor_id")
+  /// Only meaningful for type BANK_LOAN — what kind of facility this is
+  /// (term loan, overdraft, working capital, ...), since "a bank loan" alone
+  /// doesn't say how it's structured or repaid.
+  loanType       String?        @map("loan_type") @db.VarChar(50)
+  amount         Decimal        @db.Decimal(14, 2)
+  interestRate   Decimal?       @map("interest_rate") @db.Decimal(5, 2)
+  investmentDate DateTime       @map("investment_date") @db.Date
+  notes          String?        @db.VarChar(255)
+  createdById    Int            @map("created_by_id")
+  createdAt      DateTime       @default(now()) @map("created_at")
+  updatedAt      DateTime       @default(now()) @updatedAt @map("updated_at")
+
+  createdBy  User                  @relation(fields: [createdById], references: [id])
+  investor   Investor?             @relation(fields: [investorId], references: [id])
+  repayments InvestmentRepayment[]
+
+  @@index([investmentDate])
+  @@map("investments")
+}
+
+/// One investor's running account: every contribution and withdrawal they've
+/// ever made, linked by phone number so a repeat investment (or the first
+/// withdrawal against an old one) lands on the same record instead of
+/// starting a disconnected new entry.
+model Investor {
+  id        Int      @id @default(autoincrement())
+  name      String   @db.VarChar(150)
+  mobile    String   @unique @db.VarChar(30)
+  notes     String?  @db.VarChar(255)
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @default(now()) @updatedAt @map("updated_at")
+
+  investments Investment[]
+
+  @@map("investors")
+}
+
+enum RepaymentType {
+  PRINCIPAL
+  INTEREST
+}
+
+/// Money paid back out to an investor or lender. PRINCIPAL repayments retire the
+/// outstanding balance (and so stop further interest accruing on it); INTEREST
+/// repayments settle interest already accrued. Both are cash leaving the business.
+model InvestmentRepayment {
+  id            Int           @id @default(autoincrement())
+  investmentId  Int           @map("investment_id")
+  type          RepaymentType
+  amount        Decimal       @db.Decimal(14, 2)
+  repaymentDate DateTime      @map("repayment_date") @db.Date
+  notes         String?       @db.VarChar(255)
+  createdById   Int           @map("created_by_id")
+  createdAt     DateTime      @default(now()) @map("created_at")
+  updatedAt     DateTime      @default(now()) @updatedAt @map("updated_at")
+
+  investment Investment @relation(fields: [investmentId], references: [id], onDelete: Cascade)
+  createdBy  User       @relation(fields: [createdById], references: [id])
+
+  @@index([investmentId])
+  @@index([repaymentDate])
+  @@map("investment_repayments")
+}
